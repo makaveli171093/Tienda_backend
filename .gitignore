@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Environment variables (NEVER commit secrets)
+.env
+.env.local
+.env.*.local
+
+# Local uploads (dev StorageProvider)
+uploads/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Coverage & Tests
+coverage/
+.nyc_output/
+
+# Prisma generated artifacts if any
+prisma/*.db
+prisma/*.db-journal
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

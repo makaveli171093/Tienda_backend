@@ -1,0 +1,311 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  VENDOR
+}
+
+enum StoreStatus {
+  ACTIVE
+  EXPIRED
+  SUSPENDED
+  DRAFT
+}
+
+enum SubscriptionStatus {
+  ACTIVE
+  EXPIRED
+  SUPERSEDED
+  CANCELLED
+}
+
+enum ProductStatus {
+  ACTIVE
+  DRAFT
+  OUT_OF_STOCK
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  DELIVERED
+  CANCELLED
+  SPAM
+}
+
+enum OrderChannel {
+  INTERNAL
+  WHATSAPP
+}
+
+model User {
+  id                 String   @id @default(uuid()) @db.Uuid
+  email              String   @unique
+  passwordHash       String   @map("password_hash")
+  fullName           String   @map("full_name")
+  phone              String?
+  role               UserRole @default(VENDOR)
+  isActive           Boolean  @default(true) @map("is_active")
+  mustChangePassword Boolean  @default(true) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime @default(now()) @map("created_at")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  store                 Store?
+  refreshTokens         RefreshToken[]
+  assignedSubscriptions StoreSubscription[] @relation("AssignedByAdmin")
+  blockedPhones         StoreBlockedPhone[] @relation("BlockedByUser")
+  auditLogs             AuditLog[]
+
+  @@index([role, isActive])
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  familyId  String    @map("family_id") @db.Uuid
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  userAgent String?   @map("user_agent")
+  ipAddress String?   @map("ip_address")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
+  @@map("refresh_tokens")
+}
+
+model HostingPlan {
+  id                  String   @id @default(uuid()) @db.Uuid
+  name                String
+  slug                String   @unique
+  description         String?
+  priceCents          Int      @map("price_cents")
+  currency            String   @default("BOB") @db.VarChar(3)
+  durationDays        Int      @map("duration_days")
+  maxProducts         Int      @map("max_products")
+  maxImagesPerProduct Int      @default(3) @map("max_images_per_product")
+  allowCustomTheme    Boolean  @default(false) @map("allow_custom_theme")
+  isFeatured          Boolean  @default(false) @map("is_featured")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  currentStores Store[]
+  subscriptions StoreSubscription[]
+
+  @@index([isActive])
+  @@map("hosting_plans")
+}
+
+model Store {
+  id               String      @id @default(uuid()) @db.Uuid
+  ownerId          String      @unique @map("owner_id") @db.Uuid
+  currentPlanId    String?     @map("current_plan_id") @db.Uuid
+  name             String
+  slug             String      @unique
+  description      String?
+  logoUrl          String?     @map("logo_url")
+  logoStorageKey   String?     @map("logo_storage_key")
+  bannerUrl        String?     @map("banner_url")
+  bannerStorageKey String?     @map("banner_storage_key")
+  currency         String      @default("BOB") @db.VarChar(3)
+  whatsappNumber   String?     @map("whatsapp_number")
+  contactEmail     String?     @map("contact_email")
+  address          String?
+  businessHours    String?     @map("business_hours")
+  status           StoreStatus @default(ACTIVE)
+  themeConfig      Json        @map("theme_config")
+  expiresAt        DateTime    @map("expires_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  owner         User                @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  currentPlan   HostingPlan?        @relation(fields: [currentPlanId], references: [id], onDelete: SetNull)
+  subscriptions StoreSubscription[]
+  categories    Category[]
+  products      Product[]
+  orders        Order[]
+  blockedPhones StoreBlockedPhone[]
+
+  @@index([status, expiresAt])
+  @@map("stores")
+}
+
+model StoreSubscription {
+  id                       String             @id @default(uuid()) @db.Uuid
+  storeId                  String             @map("store_id") @db.Uuid
+  planId                   String?            @map("plan_id") @db.Uuid
+  assignedByAdminId        String?            @map("assigned_by_admin_id") @db.Uuid
+  planNameSnapshot         String             @map("plan_name_snapshot")
+  priceCentsSnapshot       Int                @map("price_cents_snapshot")
+  currencySnapshot         String             @default("BOB") @map("currency_snapshot") @db.VarChar(3)
+  durationDaysSnapshot     Int                @map("duration_days_snapshot")
+  maxProductsSnapshot      Int                @map("max_products_snapshot")
+  maxImagesSnapshot        Int                @map("max_images_snapshot")
+  allowCustomThemeSnapshot Boolean            @map("allow_custom_theme_snapshot")
+  isFeaturedSnapshot       Boolean            @default(false) @map("is_featured_snapshot")
+  startsAt                 DateTime           @map("starts_at")
+  expiresAt                DateTime           @map("expires_at")
+  status                   SubscriptionStatus @default(ACTIVE)
+  notes                    String?
+  createdAt                DateTime           @default(now()) @map("created_at")
+
+  store           Store        @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  plan            HostingPlan? @relation(fields: [planId], references: [id], onDelete: SetNull)
+  assignedByAdmin User?        @relation("AssignedByAdmin", fields: [assignedByAdminId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, status])
+  @@index([expiresAt])
+  @@map("store_subscriptions")
+}
+
+model Category {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  slug      String
+  isGlobal  Boolean  @default(false) @map("is_global")
+  storeId   String?  @map("store_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  store    Store?    @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  products Product[]
+
+  @@unique([storeId, slug])
+  @@index([isGlobal])
+  @@map("categories")
+}
+
+model Product {
+  id                  String        @id @default(uuid()) @db.Uuid
+  storeId             String        @map("store_id") @db.Uuid
+  categoryId          String?       @map("category_id") @db.Uuid
+  name                String
+  slug                String
+  description         String?
+  priceCents          Int           @map("price_cents")
+  compareAtPriceCents Int?          @map("compare_at_price_cents")
+  stock               Int           @default(0)
+  sku                 String?
+  status              ProductStatus @default(ACTIVE)
+  isFeatured          Boolean       @default(false) @map("is_featured")
+  createdAt           DateTime      @default(now()) @map("created_at")
+  updatedAt           DateTime      @updatedAt @map("updated_at")
+
+  store      Store          @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  category   Category?      @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  images     ProductImage[]
+  orderItems OrderItem[]
+
+  @@unique([storeId, slug])
+  @@index([storeId, status])
+  @@index([categoryId])
+  @@index([status, createdAt])
+  @@map("products")
+}
+
+model ProductImage {
+  id         String   @id @default(uuid()) @db.Uuid
+  productId  String   @map("product_id") @db.Uuid
+  url        String
+  storageKey String   @map("storage_key")
+  position   Int      @default(0)
+  altText    String?  @map("alt_text")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@map("product_images")
+}
+
+model Order {
+  id               String       @id @default(uuid()) @db.Uuid
+  orderNumber      String       @unique @map("order_number")
+  storeId          String       @map("store_id") @db.Uuid
+  idempotencyKey   String?      @unique @map("idempotency_key")
+  customerFullName String       @map("customer_full_name")
+  customerPhone    String       @map("customer_phone")
+  customerNote     String?      @map("customer_note")
+  channel          OrderChannel @default(INTERNAL)
+  status           OrderStatus  @default(PENDING)
+  currencySnapshot String       @default("BOB") @map("currency_snapshot") @db.VarChar(3)
+  totalCents       Int          @map("total_cents")
+  ipAddress        String?      @map("ip_address")
+  confirmedAt      DateTime?    @map("confirmed_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
+
+  store Store       @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  items OrderItem[]
+
+  @@index([storeId, createdAt])
+  @@index([storeId, customerPhone])
+  @@index([storeId, status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                     String   @id @default(uuid()) @db.Uuid
+  orderId                String   @map("order_id") @db.Uuid
+  productId              String?  @map("product_id") @db.Uuid
+  productNameSnapshot    String   @map("product_name_snapshot")
+  unitPriceCentsSnapshot Int      @map("unit_price_cents_snapshot")
+  quantity               Int
+  subtotalCents          Int      @map("subtotal_cents")
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@map("order_items")
+}
+
+model StoreBlockedPhone {
+  id              String   @id @default(uuid()) @db.Uuid
+  storeId         String   @map("store_id") @db.Uuid
+  phone           String
+  reason          String?
+  blockedByUserId String?  @map("blocked_by_user_id") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  store         Store @relation(fields: [storeId], references: [id], onDelete: Cascade)
+  blockedByUser User? @relation("BlockedByUser", fields: [blockedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([storeId, phone])
+  @@map("store_blocked_phones")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @map("actor_id") @db.Uuid
+  action     String
+  entityType String   @map("entity_type")
+  entityId   String   @map("entity_id")
+  beforeJson Json?    @map("before_json")
+  afterJson  Json?    @map("after_json")
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}

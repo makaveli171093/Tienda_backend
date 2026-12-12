@@ -6,8 +6,12 @@ import { validateEnv } from './config/env.schema';
 import { GlobalExceptionFilter } from './common/filters/global-exception.filter';
 import { RequestIdInterceptor } from './common/interceptors/request-id.interceptor';
 import { PrismaModule } from './database/prisma.module';
-import { StorageModule } from './modules/storage/storage.module';
+import { AuditModule } from './modules/audit/audit.module';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { PlansModule } from './modules/plans/plans.module';
+import { StorageModule } from './modules/storage/storage.module';
+import { StoresModule } from './modules/stores/stores.module';
 
 @Module({
   imports: [
@@ -25,8 +29,12 @@ import { HealthModule } from './modules/health/health.module';
       ],
     }),
     PrismaModule,
+    AuditModule,
     StorageModule,
     HealthModule,
+    AuthModule,
+    PlansModule,
+    StoresModule,
   ],
   providers: [
     {
